@@ -333,20 +333,89 @@ def main() -> None:
 
     cleaned_df = pd.read_csv(TEMP_DATA_PATH) if TEMP_DATA_PATH.exists() else pd.DataFrame(columns=FEATURE_COLUMNS)
 
-    detector_tab, dashboard_tab, leaderboard_tab, monitor_tab, drift_tab = st.tabs([
-        "Fraud Detector", "Dashboard", "Leaderboard", "Live Monitor", "Data Stability Monitor"
+    # --- UPDATED TAB MENUS ---
+    (
+        detector_tab, 
+        dashboard_tab, 
+        leaderboard_tab, 
+        monitor_tab, 
+        drift_tab, 
+        rag_tab
+    ) = st.tabs([
+        "Fraud Detector", 
+        "Dashboard", 
+        "Leaderboard", 
+        "Live Monitor", 
+        "Data Stability Monitor",
+        "Systems Assistant (RAG)"  # 👈 Added the new RAG tab
     ])
 
-    with detector_tab: render_detector(cleaned_df, model_architecture, balancing_method)
-    with dashboard_tab: render_dashboard(cleaned_df, current_metrics)
-    with monitor_tab: render_live_monitor()
+    with detector_tab: 
+        render_detector(cleaned_df, model_architecture, balancing_method)
+        
+    with dashboard_tab: 
+        render_dashboard(cleaned_df, current_metrics)
+        
+    with monitor_tab: 
+        render_live_monitor()
+        
     with leaderboard_tab:
         if leaderboard_data:
             st.dataframe(pd.DataFrame(leaderboard_data), use_container_width=True, hide_index=True)
         else:
             st.info("No active pipeline data found.")
+            
     with drift_tab:
         render_model_health_panel()
+
+    # --- NEW RAG TAB PANEL ---
+    with rag_tab:
+        st.header("🧙‍♂️ Sovereign Systems Operations Assistant")
+        st.write(
+            "Query system logs, documentation, and retraining records using pgvector "
+            "embeddings paired with your host's local model inference configuration."
+        )
+        
+        st.divider()
+        
+        # User Question Query Input (unique keys specified to avoid state collisions)
+        user_query = st.text_input(
+            "What would you like to ask the system operations records?",
+            value="What algorithm does our model use and how does it handle drift?",
+            key="rag_query_input"
+        )
+        
+        if st.button("Query Systems Assistant", type="primary", key="rag_query_btn"):
+            if not user_query.strip():
+                st.warning("Please write a question before executing search.")
+            else:
+                with st.spinner("Processing vector embeddings & running local model inference..."):
+                    try:
+                        response = requests.post(
+                            f"{API_URL}/ask",
+                            json={"question": user_query},
+                            timeout=60
+                        )
+                        
+                        if response.status_code == 200:
+                            data = response.json()
+                            
+                            st.subheader("📝 Answer")
+                            st.info(data.get("answer", "No answer compiled."))
+                            
+                            citations = data.get("citations", [])
+                            if citations:
+                                st.subheader("📚 Verified Citations & References")
+                                for cit in citations:
+                                    with st.expander(f"[{cit['id']}] Source: {cit['source']}"):
+                                        st.write(cit["excerpt"])
+                            else:
+                                st.caption("No static documentation citations were matched for this response.")
+                                
+                        else:
+                            st.error(f"API returned an error: {response.status_code} - {response.text}")
+                    except Exception as e:
+                        st.error(f"Could not connect to the API server: {e}")
 
 if __name__ == "__main__":
     main()
